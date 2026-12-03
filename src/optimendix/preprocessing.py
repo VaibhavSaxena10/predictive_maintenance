@@ -2,18 +2,13 @@ import numpy as np
 from sklearn.preprocessing import MinMaxScaler
 from sklearn.cluster import KMeans
 
-from optimendix.constants import (
-    SEQ_LENGTH, WINDOW_STEP, USE_SMOOTHING, SMOOTHING_WINDOW, RANDOM_STATE,
-    USE_REGIME_SCALING
-)
+from optimendix.config import DataConfig
 
 ALL_SENSOR_COLS = [f'sensor_{i}' for i in range(1, 22)]
 OP_SETTING_COLS = ['op_setting_1', 'op_setting_2', 'op_setting_3']
-# Datasets with six operating conditions, which get per-regime scaling
-MULTI_REGIME_DATASETS = ["FD002", "FD004"]
 
 
-def smooth_sensors(df, sensor_cols, window=SMOOTHING_WINDOW):
+def smooth_sensors(df, sensor_cols, window):
     for col in sensor_cols:
         df[col] = df.groupby('engine_id')[col].transform(
             lambda x: x.rolling(window, min_periods=1).mean()
@@ -21,7 +16,7 @@ def smooth_sensors(df, sensor_cols, window=SMOOTHING_WINDOW):
     return df
 
 
-def add_regime_id_kmeans(df, n_clusters=6, random_state=RANDOM_STATE):
+def add_regime_id_kmeans(df, n_clusters, random_state):
     ops = df[OP_SETTING_COLS].values
     km = KMeans(n_clusters=n_clusters, random_state=random_state)
     df['regime'] = km.fit_predict(ops)
@@ -47,7 +42,7 @@ def scale_per_regime(df, sensor_cols):
     return df, scalers
 
 
-def make_windows(df, sensor_cols, seq_length=SEQ_LENGTH, step=WINDOW_STEP):
+def make_windows(df, sensor_cols, seq_length, step=1):
     X, y = [], []
     for uid in df['engine_id'].unique():
         sub = df[df['engine_id'] == uid].sort_values('cycle')
@@ -60,24 +55,21 @@ def make_windows(df, sensor_cols, seq_length=SEQ_LENGTH, step=WINDOW_STEP):
     return np.array(X, dtype='float32'), np.array(y, dtype='float32')
 
 
-def build_sequences(df, dataset, sensor_cols=None, seq_length=SEQ_LENGTH, step=WINDOW_STEP,
-                    use_regime_scaling=USE_REGIME_SCALING, n_regimes=6,
-                    random_state=RANDOM_STATE):
-    if sensor_cols is None:
-        sensor_cols = ALL_SENSOR_COLS
+def build_sequences(df, dataset, cfg=DataConfig(), random_state=42):
+    sensor_cols = cfg.sensor_cols
     df = df.copy()
 
-    per_regime = use_regime_scaling and dataset in MULTI_REGIME_DATASETS
+    per_regime = cfg.regime_scaling and dataset in cfg.multi_regime_datasets
     if per_regime:
-        df = add_regime_id_kmeans(df, n_clusters=n_regimes, random_state=random_state)
+        df = add_regime_id_kmeans(df, n_clusters=cfg.n_regimes, random_state=random_state)
 
-    if USE_SMOOTHING:
-        df = smooth_sensors(df, sensor_cols, window=SMOOTHING_WINDOW)
+    if cfg.smoothing:
+        df = smooth_sensors(df, sensor_cols, window=cfg.smoothing_window)
 
     if per_regime:
         df, scalers = scale_per_regime(df, sensor_cols)
     else:
         df, scalers = scale_global(df, sensor_cols)
 
-    X, y = make_windows(df, sensor_cols, seq_length=seq_length, step=step)
+    X, y = make_windows(df, sensor_cols, seq_length=cfg.seq_length, step=cfg.window_step)
     return X, y, scalers

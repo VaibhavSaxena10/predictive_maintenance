@@ -10,10 +10,10 @@ def regression_metrics(y_true, y_pred):
     }
 
 
-def get_health_status(rul_value):
-    if rul_value > 80:
+def get_health_status(rul_value, healthy_above=80, moderate_above=40):
+    if rul_value > healthy_above:
         return "Healthy ✅"
-    elif rul_value > 40:
+    elif rul_value > moderate_above:
         return "Moderate ⚠️"
     else:
         return "Critical 🔴"

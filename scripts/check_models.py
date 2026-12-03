@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
+from optimendix.config import load_config
 from optimendix.inference import load_inference_model
 from optimendix.metrics import get_health_status
 # --- FIX: Removed TCN imports ---
@@ -10,11 +11,12 @@ from optimendix.metrics import get_health_status
 # ---------------------------
 # Configuration
 # ---------------------------
-MODEL_DIR = "saved_models"
-RESULTS_DIR = "results"
+cfg = load_config()
+MODEL_DIR = cfg.paths.model_dir
+RESULTS_DIR = cfg.paths.results_dir
 os.makedirs(RESULTS_DIR, exist_ok=True)
 
-DATASETS = ["FD001", "FD002", "FD003", "FD004"]
+DATASETS = cfg.data.datasets
 # --- FIX: Removed "tcn" ---
 MODEL_TYPES = ["lstm", "gru", "transformer"]
 
@@ -72,7 +74,7 @@ for dataset in DATASETS:
             rul_value = float(prediction.flatten()[0])
 
             # ✅ Machine health status
-            status = get_health_status(rul_value)
+            status = get_health_status(rul_value, cfg.app.healthy_above, cfg.app.moderate_above)
 
             summary.append({
                 "Dataset": dataset,
