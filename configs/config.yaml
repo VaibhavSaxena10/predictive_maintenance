@@ -1,0 +1,46 @@
+# OptiMendix configuration.
+# Relative paths are resolved against the repository root (the parent of configs/).
+
+paths:
+  data_dir: data
+  model_dir: saved_models
+  results_dir: results
+
+data:
+  datasets: [FD001, FD002, FD003, FD004]
+  max_rul: 125                 # piecewise-linear RUL target is capped at this value
+  seq_length: 30               # cycles per input window
+  window_step: 1               # stride between consecutive windows
+  sensors: [2, 3, 4, 7, 8, 9, 11, 12, 13, 14, 15, 17, 20, 21]
+  regime_scaling: true         # per-operating-regime MinMax scaling for multi-regime datasets
+  multi_regime_datasets: [FD002, FD004]
+  n_regimes: 6                 # KMeans clusters over the 3 operating settings
+  smoothing: false             # per-engine moving average over sensors
+  smoothing_window: 3
+
+training:
+  epochs: 40
+  batch_size: 32
+  val_size: 0.2
+  random_state: 42
+  early_stopping_patience: 6
+  lr_reduce_factor: 0.5
+  lr_reduce_patience: 3
+
+model:
+  learning_rate: 0.001
+  clipnorm: 1.0
+  l2: 0.01
+  rnn_units: [128, 64]         # stacked bidirectional LSTM/GRU layers
+  rnn_dropout: 0.3
+  d_model: 64                  # transformer embedding size
+  num_heads: 4
+  ff_dim: 256
+  num_encoder_blocks: 2
+  attention_dropout: 0.1
+  ff_dropout: 0.2
+  head_dropout: 0.3
+
+app:
+  healthy_above: 80            # predicted RUL above this is "Healthy"
+  moderate_above: 40           # above this (and not healthy) is "Moderate", else "Critical"

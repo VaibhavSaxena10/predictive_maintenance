@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "optimendix"
+version = "1.0.0"
+description = "Remaining Useful Life prediction for turbofan engines (NASA C-MAPSS) with LSTM, GRU and Transformer models."
+readme = "README.md"
+authors = [{ name = "Vaibhav Saxena" }]
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "."]
+extend-exclude = ["venv", "tfenv"]
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, isort, bugbear, pyupgrade, simplify
+select = ["E", "W", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["optimendix", "app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+    # Keras warns about input_shape on Bidirectional; kept as-is to match the saved models
+    "ignore:Do not pass an `input_shape`:UserWarning",
+    # third-party deprecation notices
+    "ignore:PyPDF2 is deprecated:DeprecationWarning",
+    "ignore:Conversion of an array with ndim:DeprecationWarning:keras",
+]

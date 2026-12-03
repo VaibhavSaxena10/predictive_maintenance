@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OptiMendix | Prediction Result</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+    <div class="toggle-container" onclick="toggleTheme()">
+        <div class="toggle-switch"></div>
+        <span id="theme-label">Dark Mode 🌙</span>
+    </div>
+    <div class="container result-container">
+        {% if result %}
+        <h1 class="result-title">🏷️ Prediction Result</h1>
+        <div class="result-detail">
+            <p><strong>Model Used:</strong> <span class="hl">{{ result.model_used }}</span></p>
+            <p><strong>Input Data Type:</strong> <span class="hl">{{ result.dataset_used }}</span></p>
+            <p><strong>Predicted RUL:</strong> <span class="hl">{{ result.predicted_RUL }}</span></p>
+            <p><strong>Status:</strong> <span class="hl">{{ result.machine_status }}</span></p>
+        </div>
+        <a href="{{ url_for('main.home') }}" class="styled-link">🔄 Try Another Prediction</a>
+        {% elif error %}
+        <h1 class="error-text">❌ Error</h1>
+        <p class="error-text">{{ error }}</p>
+        <a href="{{ url_for('main.home') }}" class="styled-link">🔄 Go Back</a>
+        {% endif %}
+    </div>
+    <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+</body>
+</html>
