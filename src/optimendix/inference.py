@@ -41,7 +41,7 @@ def parse_pdf_input(pdf_file: IO[bytes], seq_length: int, n_features: int) -> np
     reader = PdfReader(pdf_file)
     text = ""
     for page in reader.pages:
-        text += page.extract_text() + "\n"
+        text += (page.extract_text() or "") + "\n"  # image-only pages have no text
 
     numbers = []
     for token in text.split():
