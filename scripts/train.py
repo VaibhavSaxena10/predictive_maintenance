@@ -18,7 +18,9 @@ from optimendix.logging_utils import setup_logging
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Train and benchmark OptiMendix RUL models.")
     parser.add_argument(
-        "--config", type=Path, default=None,
+        "--config",
+        type=Path,
+        default=None,
         help="Path to a YAML config (default: configs/config.yaml).",
     )
     parser.add_argument(
@@ -26,11 +28,15 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--epochs", type=int, default=None, help="Override training epochs.")
     parser.add_argument(
-        "--max-engines", type=int, default=None,
+        "--max-engines",
+        type=int,
+        default=None,
         help="Use only engines 1..N of each dataset (quick smoke runs).",
     )
     parser.add_argument(
-        "--output-dir", type=Path, default=None,
+        "--output-dir",
+        type=Path,
+        default=None,
         help="Write models and results under this folder instead of the configured "
         "saved_models/ and results/.",
     )

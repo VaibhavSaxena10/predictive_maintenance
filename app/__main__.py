@@ -17,7 +17,8 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=5000)
     parser.add_argument(
-        "--debug", action="store_true",
+        "--debug",
+        action="store_true",
         help="Enable Flask debug mode (auto-reload and the interactive debugger). "
         "Local development only: never expose a debug server to a network.",
     )

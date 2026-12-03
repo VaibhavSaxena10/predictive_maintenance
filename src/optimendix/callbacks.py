@@ -31,6 +31,10 @@ class EpochMetricsLogger(Callback):
         self.rows.append(row)
         logger.info(
             "Epoch %02d | loss %.4f | val_loss %.4f | mae %.4f | val_mae %.4f",
-            row["epoch"], row["loss"], row["val_loss"], row["mae"], row["val_mae"],
+            row["epoch"],
+            row["loss"],
+            row["val_loss"],
+            row["mae"],
+            row["val_mae"],
         )
         pd.DataFrame(self.rows).to_csv(self.out_file, index=False)

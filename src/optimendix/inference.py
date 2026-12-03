@@ -14,10 +14,7 @@ from tensorflow.keras.models import Model, load_model
 def discover_models(model_dir: str | Path) -> dict[str, Path]:
     """Find ``<model_dir>/<dataset>/<name>.keras`` files, keyed as ``<dataset>_<name>``."""
     model_dir = Path(model_dir)
-    return {
-        f"{path.parent.name}_{path.stem}": path
-        for path in sorted(model_dir.glob("*/*.keras"))
-    }
+    return {f"{path.parent.name}_{path.stem}": path for path in sorted(model_dir.glob("*/*.keras"))}
 
 
 def load_inference_model(path: str | Path) -> Model:

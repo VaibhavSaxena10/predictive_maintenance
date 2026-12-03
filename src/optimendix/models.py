@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Callable, NamedTuple
+from collections.abc import Callable
+from typing import NamedTuple
 
 import numpy as np
 import tensorflow as tf
@@ -61,14 +62,14 @@ def _build_bidirectional_rnn(
     return _compile(model, cfg)
 
 
-def build_lstm(input_shape: InputShape, cfg: ModelConfig = ModelConfig()) -> Model:
+def build_lstm(input_shape: InputShape, cfg: ModelConfig | None = None) -> Model:
     """Bidirectional LSTM regressor."""
-    return _build_bidirectional_rnn(LSTM, input_shape, cfg)
+    return _build_bidirectional_rnn(LSTM, input_shape, cfg or ModelConfig())
 
 
-def build_gru(input_shape: InputShape, cfg: ModelConfig = ModelConfig()) -> Model:
+def build_gru(input_shape: InputShape, cfg: ModelConfig | None = None) -> Model:
     """Bidirectional GRU regressor."""
-    return _build_bidirectional_rnn(GRU, input_shape, cfg, reset_after=True)
+    return _build_bidirectional_rnn(GRU, input_shape, cfg or ModelConfig(), reset_after=True)
 
 
 def positional_encoding(seq_len: int, d_model: int) -> tf.Tensor:
@@ -98,8 +99,9 @@ def _encoder_block(x: tf.Tensor, cfg: ModelConfig) -> tf.Tensor:
     return LayerNormalization(epsilon=1e-6)(x + ff)
 
 
-def build_transformer(input_shape: InputShape, cfg: ModelConfig = ModelConfig()) -> Model:
+def build_transformer(input_shape: InputShape, cfg: ModelConfig | None = None) -> Model:
     """Transformer encoder regressor with average pooling over time."""
+    cfg = cfg or ModelConfig()
     seq_len = input_shape[0]
     inputs = Input(shape=input_shape)
 
@@ -117,7 +119,7 @@ def build_transformer(input_shape: InputShape, cfg: ModelConfig = ModelConfig())
 class ModelSpec(NamedTuple):
     label: str  # name used in results files and plots
     filename: str  # file name under saved_models/<dataset>/
-    builder: Callable[[InputShape, ModelConfig], Model]
+    builder: Callable[[InputShape, ModelConfig | None], Model]
 
 
 MODEL_REGISTRY: dict[str, ModelSpec] = {
@@ -127,6 +129,6 @@ MODEL_REGISTRY: dict[str, ModelSpec] = {
 }
 
 
-def build_model(key: str, input_shape: InputShape, cfg: ModelConfig = ModelConfig()) -> Model:
+def build_model(key: str, input_shape: InputShape, cfg: ModelConfig | None = None) -> Model:
     """Build and compile the model registered under ``key``."""
-    return MODEL_REGISTRY[key].builder(input_shape, cfg)
+    return MODEL_REGISTRY[key].builder(input_shape, cfg or ModelConfig())
