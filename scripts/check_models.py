@@ -69,7 +69,10 @@ def main() -> None:
                 result = check_model(model_path, cfg)
                 logger.info(
                     "%s_%s -> RUL: %.2f, Status: %s",
-                    dataset, model_type, result["Predicted_RUL"], result["Health_Status"],
+                    dataset,
+                    model_type,
+                    result["Predicted_RUL"],
+                    result["Health_Status"],
                 )
                 summary.append({**row, **result})
             except Exception as e:
@@ -91,7 +94,10 @@ def main() -> None:
         best = valid.loc[valid["Predicted_RUL"].idxmax()]
         logger.info(
             "Highest predicted RUL: %s - %s | RUL: %s | Status: %s",
-            best["Dataset"], best["Model"], best["Predicted_RUL"], best["Health_Status"],
+            best["Dataset"],
+            best["Model"],
+            best["Predicted_RUL"],
+            best["Health_Status"],
         )
         chart_path = results_dir / "model_rul_comparison.png"
         save_bar_chart(valid, chart_path)

@@ -93,7 +93,8 @@ def train_model(
     spec = MODEL_REGISTRY[key]
     logger.info("Training %s on %s ...", spec.label, dataset)
     early_stopping = EarlyStopping(
-        monitor="val_loss", patience=cfg.training.early_stopping_patience,
+        monitor="val_loss",
+        patience=cfg.training.early_stopping_patience,
         restore_best_weights=True,
     )
     history = model.fit(
@@ -129,7 +130,10 @@ def evaluate_models(
         rows.append([dataset, label, scores["MAE"], scores["RMSE"], scores["R2"]])
         logger.info(
             "%s results -> MAE: %.3f | RMSE: %.3f | R2: %.3f",
-            label, scores["MAE"], scores["RMSE"], scores["R2"],
+            label,
+            scores["MAE"],
+            scores["RMSE"],
+            scores["R2"],
         )
     return rows, preds
 
@@ -150,8 +154,10 @@ def run_benchmark(cfg: Config | None = None, max_engines: int | None = None) -> 
     preds_by_dataset: dict[str, dict[str, np.ndarray]] = {}
     # One scheduler instance is shared across models; Keras resets it at the start of each fit.
     lr_scheduler = ReduceLROnPlateau(
-        monitor="val_loss", factor=cfg.training.lr_reduce_factor,
-        patience=cfg.training.lr_reduce_patience, verbose=1,
+        monitor="val_loss",
+        factor=cfg.training.lr_reduce_factor,
+        patience=cfg.training.lr_reduce_patience,
+        verbose=1,
     )
 
     for dataset in cfg.data.datasets:
