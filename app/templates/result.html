@@ -20,11 +20,11 @@
             <p><strong>Predicted RUL:</strong> <span class="hl">{{ result.predicted_RUL }}</span></p>
             <p><strong>Status:</strong> <span class="hl">{{ result.machine_status }}</span></p>
         </div>
-        <a href="{{ url_for('home') }}" class="styled-link">🔄 Try Another Prediction</a>
+        <a href="{{ url_for('main.home') }}" class="styled-link">🔄 Try Another Prediction</a>
         {% elif error %}
         <h1 style="color:red;">❌ Error</h1>
         <p style="color:red;">{{ error }}</p>
-        <a href="{{ url_for('home') }}" class="styled-link">🔄 Go Back</a>
+        <a href="{{ url_for('main.home') }}" class="styled-link">🔄 Go Back</a>
         {% endif %}
     </div>
     <script>
