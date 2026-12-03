@@ -9,52 +9,40 @@ from tensorflow.keras.optimizers import Adam
 from tensorflow.keras.regularizers import l2
 
 
-def build_lstm(input_shape):
+def _compile(model):
+    optimizer = Adam(learning_rate=0.001, clipnorm=1.0)
+    model.compile(optimizer=optimizer, loss='mse', metrics=['mae'])
+    return model
+
+
+def _build_bidirectional_rnn(cell, input_shape, **cell_kwargs):
+    """Two stacked bidirectional recurrent layers (128 -> 64 units) and a linear head."""
+    def rnn(units, return_sequences):
+        return cell(units, return_sequences=return_sequences,
+                    activation='tanh', recurrent_activation='sigmoid',
+                    kernel_regularizer=l2(0.01), recurrent_regularizer=l2(0.01),
+                    **cell_kwargs)
+
     model = Sequential([
-        Bidirectional(LSTM(128, return_sequences=True,
-                           activation='tanh', recurrent_activation='sigmoid',
-                           kernel_regularizer=l2(0.01), recurrent_regularizer=l2(0.01)),
-                     input_shape=input_shape),
+        Bidirectional(rnn(128, return_sequences=True), input_shape=input_shape),
         BatchNormalization(),
         Dropout(0.3),
 
-        Bidirectional(LSTM(64, return_sequences=False,
-                           activation='tanh', recurrent_activation='sigmoid',
-                           kernel_regularizer=l2(0.01), recurrent_regularizer=l2(0.01))),
+        Bidirectional(rnn(64, return_sequences=False)),
         BatchNormalization(),
         Dropout(0.3),
 
         Dense(1, activation='linear')
     ])
+    return _compile(model)
 
-    optimizer = Adam(learning_rate=0.001, clipnorm=1.0)
-    model.compile(optimizer=optimizer, loss='mse', metrics=['mae'])
-    return model
+
+def build_lstm(input_shape):
+    return _build_bidirectional_rnn(LSTM, input_shape)
 
 
 def build_gru(input_shape):
-    model = Sequential([
-        Bidirectional(GRU(128, return_sequences=True,
-                          activation='tanh', recurrent_activation='sigmoid',
-                          kernel_regularizer=l2(0.01), recurrent_regularizer=l2(0.01),
-                          reset_after=True),
-                     input_shape=input_shape),
-        BatchNormalization(),
-        Dropout(0.3),
-
-        Bidirectional(GRU(64, return_sequences=False,
-                          activation='tanh', recurrent_activation='sigmoid',
-                          kernel_regularizer=l2(0.01), recurrent_regularizer=l2(0.01),
-                          reset_after=True)),
-        BatchNormalization(),
-        Dropout(0.3),
-
-        Dense(1, activation='linear')
-    ])
-
-    optimizer = Adam(learning_rate=0.001, clipnorm=1.0)
-    model.compile(optimizer=optimizer, loss='mse', metrics=['mae'])
-    return model
+    return _build_bidirectional_rnn(GRU, input_shape, reset_after=True)
 
 
 def positional_encoding(seq_len, d_model):
@@ -68,38 +56,37 @@ def positional_encoding(seq_len, d_model):
     return tf.cast(pe[np.newaxis, :], dtype=tf.float32)
 
 
+def _encoder_block(x, d_model, num_heads, ff_dim):
+    attn = MultiHeadAttention(num_heads=num_heads, key_dim=d_model // num_heads,
+                              dropout=0.1)(x, x)
+    x = LayerNormalization(epsilon=1e-6)(x + attn)
+
+    ff = Dense(ff_dim, activation='relu', kernel_regularizer=l2(0.01))(x)
+    ff = Dropout(0.2)(ff)
+    ff = Dense(d_model, kernel_regularizer=l2(0.01))(ff)
+    return LayerNormalization(epsilon=1e-6)(x + ff)
+
+
 def build_transformer(input_shape, d_model=64, num_heads=4, ff_dim=256):
     seq_len, n_features = input_shape
     inputs = Input(shape=input_shape)
 
     x = Dense(d_model, kernel_regularizer=l2(0.01))(inputs)
-    pe = positional_encoding(seq_len, d_model)
-    x = x + pe
+    x = x + positional_encoding(seq_len, d_model)
 
-    attn1 = MultiHeadAttention(num_heads=num_heads, key_dim=d_model // num_heads,
-                               dropout=0.1)(x, x)
-    x1 = LayerNormalization(epsilon=1e-6)(x + attn1)
+    for _ in range(2):
+        x = _encoder_block(x, d_model, num_heads, ff_dim)
 
-    ff1 = Dense(ff_dim, activation='relu', kernel_regularizer=l2(0.01))(x1)
-    ff1 = Dropout(0.2)(ff1)
-    ff1 = Dense(d_model, kernel_regularizer=l2(0.01))(ff1)
-    x2 = LayerNormalization(epsilon=1e-6)(x1 + ff1)
+    x = GlobalAveragePooling1D()(x)
+    x = Dropout(0.3)(x)
+    outputs = Dense(1, activation='linear')(x)
 
-    attn2 = MultiHeadAttention(num_heads=num_heads, key_dim=d_model // num_heads,
-                               dropout=0.1)(x2, x2)
-    x3 = LayerNormalization(epsilon=1e-6)(x2 + attn2)
+    return _compile(Model(inputs, outputs))
 
-    ff2 = Dense(ff_dim, activation='relu', kernel_regularizer=l2(0.01))(x3)
-    ff2 = Dropout(0.2)(ff2)
-    ff2 = Dense(d_model, kernel_regularizer=l2(0.01))(ff2)
-    x4 = LayerNormalization(epsilon=1e-6)(x3 + ff2)
 
-    x_out = GlobalAveragePooling1D()(x4)
-    x_out = Dropout(0.3)(x_out)
-    outputs = Dense(1, activation='linear')(x_out)
-
-    model = Model(inputs, outputs)
-
-    optimizer = Adam(learning_rate=0.001, clipnorm=1.0)
-    model.compile(optimizer=optimizer, loss='mse', metrics=['mae'])
-    return model
+# Display name used in results files -> (builder, saved model file name)
+MODEL_REGISTRY = {
+    'LSTM': (build_lstm, 'lstm.keras'),
+    'GRU': (build_gru, 'gru.keras'),
+    'TRF': (build_transformer, 'transformer.keras'),
+}

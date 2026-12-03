@@ -1,11 +1,10 @@
-import numpy as np
 from flask import Blueprint, current_app, request, render_template
-from tensorflow.keras.models import load_model
 
 from optimendix.data import get_dataset_sample
 from optimendix.inference import (
-    CUSTOM_OBJECTS, extract_csv_data, extract_pdf_data, get_health_status
+    extract_csv_data, extract_pdf_data, load_inference_model, random_input
 )
+from optimendix.metrics import get_health_status
 
 bp = Blueprint("main", __name__)
 
@@ -25,7 +24,7 @@ def home():
                 input_data = get_dataset_sample(dataset, model_name)
 
             elif input_option == "random":
-                input_data = np.random.rand(1,30,14).astype(np.float32)
+                input_data = random_input()
 
             elif input_option == "csv":
                 csv_file = request.files.get("csv_file")
@@ -43,11 +42,7 @@ def home():
                 raise ValueError("Invalid input option selected.")
 
             if model_name not in MODELS:
-                MODELS[model_name] = load_model(
-                    MODEL_PATHS[model_name],
-                    compile=False,
-                    custom_objects=CUSTOM_OBJECTS
-                )
+                MODELS[model_name] = load_inference_model(MODEL_PATHS[model_name])
 
             model = MODELS[model_name]
             prediction = model.predict(input_data)

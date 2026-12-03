@@ -1,8 +1,10 @@
 import os
 import numpy as np
-import tensorflow as tf
 import pandas as pd
 import matplotlib.pyplot as plt
+
+from optimendix.inference import load_inference_model
+from optimendix.metrics import get_health_status
 # --- FIX: Removed TCN imports ---
 
 # ---------------------------
@@ -25,19 +27,7 @@ NUM_FEATURES = 21
 # ---------------------------
 def safe_load_model(path):
     try:
-        return tf.keras.models.load_model(
-            path,
-            compile=False,
-            custom_objects={
-                # --- FIX: Removed "TCN" ---
-                "MultiHeadAttention": tf.keras.layers.MultiHeadAttention,
-                "LayerNormalization": tf.keras.layers.LayerNormalization,
-                "Conv1D": tf.keras.layers.Conv1D,
-                "GlobalAveragePooling1D": tf.keras.layers.GlobalAveragePooling1D,
-                "Dense": tf.keras.layers.Dense,
-                "Dropout": tf.keras.layers.Dropout,
-            },
-        )
+        return load_inference_model(path)
     except Exception as e:
         raise RuntimeError(f"Failed to load model: {e}")
 
@@ -82,12 +72,7 @@ for dataset in DATASETS:
             rul_value = float(prediction.flatten()[0])
 
             # ✅ Machine health status
-            if rul_value > 80:
-                status = "Healthy ✅"
-            elif rul_value > 40:
-                status = "Warning 🟡"
-            else:
-                status = "Critical 🔴"
+            status = get_health_status(rul_value)
 
             summary.append({
                 "Dataset": dataset,

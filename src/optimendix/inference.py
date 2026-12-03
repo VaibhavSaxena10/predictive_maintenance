@@ -1,6 +1,7 @@
 import os
 import numpy as np
 import pandas as pd
+from tensorflow.keras.models import load_model
 from tensorflow.keras.layers import (
     MultiHeadAttention, LayerNormalization, Dense, Dropout,
     Conv1D, GlobalAveragePooling1D
@@ -33,13 +34,18 @@ CUSTOM_OBJECTS = {
 }
 
 
-def get_health_status(rul_value):
-    if rul_value > 80:
-        return "Healthy ✅"
-    elif rul_value > 40:
-        return "Moderate ⚠️"
-    else:
-        return "Critical 🔴"
+def load_inference_model(path):
+    return load_model(path, compile=False, custom_objects=CUSTOM_OBJECTS)
+
+
+def _to_window(values):
+    """Take the first SEQ_LENGTH * N_SENSORS values and shape them as one model input."""
+    required = SEQ_LENGTH * N_SENSORS
+    return np.array(values[:required], dtype=np.float32).reshape(1, SEQ_LENGTH, N_SENSORS)
+
+
+def random_input():
+    return np.random.rand(1, SEQ_LENGTH, N_SENSORS).astype(np.float32)
 
 
 def extract_pdf_data(pdf_file):
@@ -54,11 +60,9 @@ def extract_pdf_data(pdf_file):
             numbers.append(float(token))
         except ValueError:
             continue
-    required = SEQ_LENGTH * N_SENSORS
-    if len(numbers) < required:
+    if len(numbers) < SEQ_LENGTH * N_SENSORS:
         raise ValueError("Not enough numeric data found in the PDF (expected 210 values).")
-    arr = np.array(numbers[:required], dtype=np.float32).reshape(1, SEQ_LENGTH, N_SENSORS)
-    return arr
+    return _to_window(numbers)
 
 
 def extract_csv_data(csv_file):
@@ -68,13 +72,11 @@ def extract_csv_data(csv_file):
     # Case 1: 2D table with >=30 rows, >=14 cols
     if df.shape[0] >= SEQ_LENGTH and df.shape[1] >= N_SENSORS:
         sub = df.iloc[:SEQ_LENGTH, :N_SENSORS]
-        arr = sub.to_numpy(dtype=np.float32).reshape(1, SEQ_LENGTH, N_SENSORS)
-        return arr
+        return sub.to_numpy(dtype=np.float32).reshape(1, SEQ_LENGTH, N_SENSORS)
 
     # Case 2: flat vector
     values = df.values.flatten()
     required = SEQ_LENGTH * N_SENSORS
     if len(values) < required:
         raise ValueError(f"Not enough data in CSV (expected at least {required} values).")
-    arr = np.array(values[:required], dtype=np.float32).reshape(1, SEQ_LENGTH, N_SENSORS)
-    return arr
+    return _to_window(values)
