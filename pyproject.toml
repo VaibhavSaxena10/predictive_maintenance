@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "optimendix"
+version = "1.0.0"
+description = "Remaining Useful Life prediction for turbofan engines (NASA C-MAPSS) with LSTM, GRU and Transformer models."
+requires-python = ">=3.11"
+
+[tool.setuptools.packages.find]
+where = ["src"]
