@@ -3,8 +3,8 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
+MODEL_COLORS = ["#a50b0b", "#ffd900", "#190aea"]  # Red, Yellow, Blue
 
-# =================== UTILS & MODELS (unchanged plots for curves) ===================
 
 def save_plot(y_true, preds_dict, out_path, max_points=200):
     plt.figure(figsize=(10, 5))
@@ -20,22 +20,21 @@ def save_plot(y_true, preds_dict, out_path, max_points=200):
     plt.close()
 
 
-def plot_training_curves(history, model_name, dataset_name, out_dir):
+def plot_training_curves(metrics, model_name, dataset_name, out_dir):
+    """Plot loss and MAE curves.
+
+    `metrics` is anything indexable by 'loss', 'val_loss', 'mae', 'val_mae':
+    a Keras `History.history` dict or a DataFrame read from the per-epoch CSV.
+    """
     plt.figure(figsize=(10, 4))
-    plt.subplot(1, 2, 1)
-    plt.plot(history.history['loss'], label='Train Loss')
-    plt.plot(history.history['val_loss'], label='Val Loss')
-    plt.title(f'{model_name} Loss ({dataset_name})')
-    plt.xlabel('Epochs')
-    plt.ylabel('MSE')
-    plt.legend()
-    plt.subplot(1, 2, 2)
-    plt.plot(history.history['mae'], label='Train MAE')
-    plt.plot(history.history['val_mae'], label='Val MAE')
-    plt.title(f'{model_name} MAE ({dataset_name})')
-    plt.xlabel('Epochs')
-    plt.ylabel('MAE')
-    plt.legend()
+    for idx, (key, label, ylabel) in enumerate([('loss', 'Loss', 'MSE'), ('mae', 'MAE', 'MAE')], 1):
+        plt.subplot(1, 2, idx)
+        plt.plot(metrics[key], label=f'Train {label}')
+        plt.plot(metrics[f'val_{key}'], label=f'Val {label}')
+        plt.title(f'{model_name} {label} ({dataset_name})')
+        plt.xlabel('Epochs')
+        plt.ylabel(ylabel)
+        plt.legend()
     plt.tight_layout()
     out_path = os.path.join(out_dir, f"{model_name}_accuracy_curve_{dataset_name}.png")
     plt.savefig(out_path, dpi=200)
@@ -44,30 +43,8 @@ def plot_training_curves(history, model_name, dataset_name, out_dir):
 
 
 def plot_training_curves_from_csv(csv_file, model_name, dataset_name, out_dir):
-    df = pd.read_csv(csv_file)
-    plt.figure(figsize=(10, 4))
-    plt.subplot(1, 2, 1)
-    plt.plot(df['loss'], label='Train Loss')
-    plt.plot(df['val_loss'], label='Val Loss')
-    plt.title(f'{model_name} Loss ({dataset_name})')
-    plt.xlabel('Epochs')
-    plt.ylabel('MSE')
-    plt.legend()
-    plt.subplot(1, 2, 2)
-    plt.plot(df['mae'], label='Train MAE')
-    plt.plot(df['val_mae'], label='Val MAE')
-    plt.title(f'{model_name} MAE ({dataset_name})')
-    plt.xlabel('Epochs')
-    plt.ylabel('MAE')
-    plt.legend()
-    plt.tight_layout()
-    out_path = os.path.join(out_dir, f"{model_name}_accuracy_curve_{dataset_name}.png")
-    plt.savefig(out_path, dpi=200)
-    plt.close()
-    print(f"[PLOT] Saved training curve from CSV for {model_name} -> {out_path}")
+    plot_training_curves(pd.read_csv(csv_file), model_name, dataset_name, out_dir)
 
-
-# =================== COLOR-CHANGED PLOTS ===================
 
 def plot_model_rul_comparison(all_preds_dict, out_path):
     """
@@ -76,21 +53,16 @@ def plot_model_rul_comparison(all_preds_dict, out_path):
     datasets = sorted(all_preds_dict.keys())
     model_names = ['LSTM', 'GRU', 'TRF']
 
-    # Prepare data
     data_for_plot = {model: [] for model in model_names}
-
     for ds in datasets:
         for model in model_names:
             if model in all_preds_dict[ds]:
-                preds = all_preds_dict[ds][model]
-                avg_rul = np.mean(preds)
-                data_for_plot[model].append(avg_rul)
+                data_for_plot[model].append(np.mean(all_preds_dict[ds][model]))
             else:
                 data_for_plot[model].append(0)  # fallback if model missing
 
     x = np.arange(len(datasets))
     width = 0.25
-    colors = ["#a50b0b", "#ffd900", "#190aea"]  # Red, Yellow, Blue
 
     plt.figure(figsize=(12, 6))
     for i, model in enumerate(model_names):
@@ -98,7 +70,7 @@ def plot_model_rul_comparison(all_preds_dict, out_path):
                 data_for_plot[model],
                 width,
                 label=model,
-                color=colors[i])
+                color=MODEL_COLORS[i])
 
     plt.xlabel('Dataset', fontsize=12, fontweight='bold')
     plt.ylabel('Average Predicted RUL', fontsize=12, fontweight='bold')
@@ -121,52 +93,22 @@ def plot_summary(results_df, out_path):
     width = 0.2
     x = np.arange(len(datasets))
 
-    colors = ["#a50b0b", "#ffd900", "#190aea"]  # Red, Yellow, Blue
-
     plt.figure(figsize=(18, 5))
-
-    # MAE
-    plt.subplot(1, 3, 1)
-    for i, model in enumerate(models):
-        vals = results_df[results_df['Model'] == model]['MAE']
-        plt.bar(x + i * width,
-                vals,
-                width=width,
-                label=model,
-                color=colors[i % len(colors)])
-    plt.xticks(x + width * (len(models) - 1) / 2, datasets)
-    plt.xlabel('Dataset')
-    plt.ylabel('MAE')
-    plt.title('MAE Comparison')
-    plt.legend()
-
-    # RMSE
-    plt.subplot(1, 3, 2)
-    for i, model in enumerate(models):
-        vals = results_df[results_df['Model'] == model]['RMSE']
-        plt.bar(x + i * width,
-                vals,
-                width=width,
-                label=model,
-                color=colors[i % len(colors)])
-    plt.xticks(x + width * (len(models) - 1) / 2, datasets)
-    plt.xlabel('Dataset')
-    plt.ylabel('RMSE')
-    plt.title('RMSE Comparison')
-
-    # R²
-    plt.subplot(1, 3, 3)
-    for i, model in enumerate(models):
-        vals = results_df[results_df['Model'] == model]['R2']
-        plt.bar(x + i * width,
-                vals,
-                width=width,
-                label=model,
-                color=colors[i % len(colors)])
-    plt.xticks(x + width * (len(models) - 1) / 2, datasets)
-    plt.xlabel('Dataset')
-    plt.ylabel('R²')
-    plt.title('R² Comparison')
+    for idx, (metric, label) in enumerate([('MAE', 'MAE'), ('RMSE', 'RMSE'), ('R2', 'R²')], 1):
+        plt.subplot(1, 3, idx)
+        for i, model in enumerate(models):
+            vals = results_df[results_df['Model'] == model][metric]
+            plt.bar(x + i * width,
+                    vals,
+                    width=width,
+                    label=model,
+                    color=MODEL_COLORS[i % len(MODEL_COLORS)])
+        plt.xticks(x + width * (len(models) - 1) / 2, datasets)
+        plt.xlabel('Dataset')
+        plt.ylabel(label)
+        plt.title(f'{label} Comparison')
+        if idx == 1:
+            plt.legend()
 
     plt.tight_layout()
     plt.savefig(out_path, dpi=200)

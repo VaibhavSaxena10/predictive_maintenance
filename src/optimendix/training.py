@@ -2,7 +2,6 @@ import os
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from tensorflow.keras.models import load_model
 from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau
 
@@ -11,10 +10,9 @@ from optimendix.constants import (
     SELECTED_SENSOR_COLS, USE_REGIME_SCALING, MODEL_DIR, RESULTS_DIR
 )
 from optimendix.data import load_cmapss_train_adv
-from optimendix.preprocessing import (
-    add_regime_id_kmeans, make_sequences_basic, make_sequences_regime
-)
-from optimendix.models import build_lstm, build_gru, build_transformer
+from optimendix.preprocessing import build_sequences
+from optimendix.models import MODEL_REGISTRY
+from optimendix.metrics import regression_metrics
 from optimendix.callbacks import LiveAccuracyTrackerCSV
 from optimendix.plotting import (
     save_plot, plot_training_curves, plot_training_curves_from_csv,
@@ -41,23 +39,15 @@ def run_benchmark():
 
         df = load_cmapss_train_adv(file_path, max_rul=MAX_RUL)
 
-        sensor_cols = SELECTED_SENSOR_COLS   # 14 selected sensors
-
-        if USE_REGIME_SCALING and ds in ["FD002", "FD004"]:
-            df = add_regime_id_kmeans(df, n_clusters=6, random_state=RANDOM_STATE)
-            X, y, _ = make_sequences_regime(
-                df,
-                seq_length=SEQ_LENGTH,
-                step=WINDOW_STEP,
-                sensor_cols=sensor_cols
-            )
-        else:
-            X, y, _ = make_sequences_basic(
-                df,
-                seq_length=SEQ_LENGTH,
-                step=WINDOW_STEP,
-                sensor_cols=sensor_cols
-            )
+        X, y, _ = build_sequences(
+            df, ds,
+            sensor_cols=SELECTED_SENSOR_COLS,   # 14 selected sensors
+            seq_length=SEQ_LENGTH,
+            step=WINDOW_STEP,
+            use_regime_scaling=USE_REGIME_SCALING,
+            n_regimes=6,
+            random_state=RANDOM_STATE,
+        )
 
         X_train, X_val, y_train, y_val = train_test_split(
             X, y, test_size=0.2, random_state=RANDOM_STATE
@@ -68,11 +58,8 @@ def run_benchmark():
         os.makedirs(ds_model_dir, exist_ok=True)
         os.makedirs(ds_result_dir, exist_ok=True)
 
-        paths = {
-            'LSTM': os.path.join(ds_model_dir, 'lstm.keras'),
-            'GRU': os.path.join(ds_model_dir, 'gru.keras'),
-            'TRF': os.path.join(ds_model_dir, 'transformer.keras')
-        }
+        paths = {name: os.path.join(ds_model_dir, filename)
+                 for name, (_, filename) in MODEL_REGISTRY.items()}
 
         models = {}
         for name, path in paths.items():
@@ -85,12 +72,8 @@ def run_benchmark():
                     plot_training_curves_from_csv(csv_file, name, ds, ds_result_dir)
             else:
                 print(f"[BUILD] Building new {name} model for {ds}")
-                if name == 'LSTM':
-                    models[name] = build_lstm((X.shape[1], X.shape[2]))
-                elif name == 'GRU':
-                    models[name] = build_gru((X.shape[1], X.shape[2]))
-                else:
-                    models[name] = build_transformer((X.shape[1], X.shape[2]))
+                builder = MODEL_REGISTRY[name][0]
+                models[name] = builder((X.shape[1], X.shape[2]))
 
         for name, model in models.items():
             if not os.path.exists(paths[name]):
@@ -107,16 +90,15 @@ def run_benchmark():
                 )
                 model.save(paths[name])
                 print(f"[SAVED] Saved {name} model to {paths[name]}")
-                plot_training_curves(history, name, ds, ds_result_dir)
+                plot_training_curves(history.history, name, ds, ds_result_dir)
 
         preds = {}
         for name, model in models.items():
             print(f"[EVAL] Evaluating {name} on {ds} ...")
             y_pred = model.predict(X_val, batch_size=BATCH_SIZE)
             preds[name] = y_pred.flatten()
-            mae = mean_absolute_error(y_val, y_pred)
-            rmse = np.sqrt(mean_squared_error(y_val, y_pred))
-            r2 = r2_score(y_val, y_pred)
+            scores = regression_metrics(y_val, y_pred)
+            mae, rmse, r2 = scores['MAE'], scores['RMSE'], scores['R2']
             all_results.append([ds, name, mae, rmse, r2])
             print(f"[RESULT] {name} Results -> MAE: {mae:.3f} | RMSE: {rmse:.3f} | R2: {r2:.3f}")
         all_preds_dict[ds] = preds
