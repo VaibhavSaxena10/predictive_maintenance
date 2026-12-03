@@ -1,12 +1,21 @@
-from app import create_app
+"""Run the dashboard: ``python -m app``."""
+
+import logging
+
+from optimendix.logging_utils import setup_logging
+
+setup_logging()
+
+from app import create_app  # noqa: E402  (import after logging setup)
+
+logger = logging.getLogger("app")
 
 app = create_app()
 
 if __name__ == "__main__":
-    MODEL_PATHS = app.config["MODEL_PATHS"]
-    print("Scanning models...")
-    if MODEL_PATHS:
-        print(f"Found {len(MODEL_PATHS)} models.")
+    model_paths = app.config["MODEL_PATHS"]
+    if model_paths:
+        logger.info("Found %d models.", len(model_paths))
     else:
-        print("No saved models found. Please check the saved_models folder.")
+        logger.warning("No saved models found. Please check the saved_models folder.")
     app.run(debug=True)

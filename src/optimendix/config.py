@@ -1,3 +1,7 @@
+"""Typed project configuration loaded from configs/config.yaml."""
+
+from __future__ import annotations
+
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
@@ -16,25 +20,27 @@ class PathsConfig:
 
 @dataclass(frozen=True)
 class DataConfig:
-    datasets: list = field(default_factory=lambda: ["FD001", "FD002", "FD003", "FD004"])
+    datasets: list[str] = field(default_factory=lambda: ["FD001", "FD002", "FD003", "FD004"])
     max_rul: int = 125
     seq_length: int = 30
     window_step: int = 1
-    sensors: list = field(
+    sensors: list[int] = field(
         default_factory=lambda: [2, 3, 4, 7, 8, 9, 11, 12, 13, 14, 15, 17, 20, 21]
     )
     regime_scaling: bool = True
-    multi_regime_datasets: list = field(default_factory=lambda: ["FD002", "FD004"])
+    multi_regime_datasets: list[str] = field(default_factory=lambda: ["FD002", "FD004"])
     n_regimes: int = 6
     smoothing: bool = False
     smoothing_window: int = 3
 
     @property
-    def sensor_cols(self):
+    def sensor_cols(self) -> list[str]:
+        """Column names of the selected sensors, e.g. ``sensor_2``."""
         return [f"sensor_{i}" for i in self.sensors]
 
     @property
-    def n_features(self):
+    def n_features(self) -> int:
+        """Number of input features per time step."""
         return len(self.sensors)
 
 
@@ -54,7 +60,7 @@ class ModelConfig:
     learning_rate: float = 0.001
     clipnorm: float = 1.0
     l2: float = 0.01
-    rnn_units: list = field(default_factory=lambda: [128, 64])
+    rnn_units: list[int] = field(default_factory=lambda: [128, 64])
     rnn_dropout: float = 0.3
     d_model: int = 64
     num_heads: int = 4
@@ -80,7 +86,8 @@ class Config:
     app: AppConfig = field(default_factory=AppConfig)
 
 
-def _section(cls, values):
+def _section(cls: type, values: dict):
+    """Build one config section, rejecting keys the dataclass does not define."""
     known = {f.name for f in fields(cls)}
     unknown = set(values) - known
     if unknown:
@@ -88,7 +95,13 @@ def _section(cls, values):
     return cls(**values)
 
 
-def load_config(path=None):
+def load_config(path: str | Path | None = None) -> Config:
+    """Load the YAML config (default: ``configs/config.yaml``).
+
+    Missing keys fall back to the dataclass defaults; unknown keys raise
+    ``ValueError``. Relative paths are resolved against the parent of the
+    config file's directory (the repository root for the default file).
+    """
     path = Path(path) if path else DEFAULT_CONFIG_PATH
     with open(path, encoding="utf-8") as f:
         raw = yaml.safe_load(f) or {}

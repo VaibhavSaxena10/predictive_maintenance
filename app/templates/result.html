@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Prediction Result</title>
+    <title>OptiMendix | Prediction Result</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
 </head>
 <body>
@@ -22,19 +22,11 @@
         </div>
         <a href="{{ url_for('main.home') }}" class="styled-link">🔄 Try Another Prediction</a>
         {% elif error %}
-        <h1 style="color:red;">❌ Error</h1>
-        <p style="color:red;">{{ error }}</p>
+        <h1 class="error-text">❌ Error</h1>
+        <p class="error-text">{{ error }}</p>
         <a href="{{ url_for('main.home') }}" class="styled-link">🔄 Go Back</a>
         {% endif %}
     </div>
-    <script>
-        function toggleTheme() {
-            document.body.classList.toggle("light-mode");
-            const label = document.getElementById("theme-label");
-            label.textContent = document.body.classList.contains("light-mode")
-                ? "Light Mode ☀️"
-                : "Dark Mode 🌙";
-        }
-    </script>
+    <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
 </body>
 </html>
