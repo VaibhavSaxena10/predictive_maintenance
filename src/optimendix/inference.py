@@ -50,8 +50,12 @@ def parse_pdf_input(pdf_file: IO[bytes], seq_length: int, n_features: int) -> np
         except ValueError:
             continue
 
-    if len(numbers) < seq_length * n_features:
-        raise ValueError("Not enough numeric data found in the PDF (expected 210 values).")
+    required = seq_length * n_features
+    if len(numbers) < required:
+        raise ValueError(
+            f"Not enough numeric data found in the PDF (expected at least {required} values, "
+            f"found {len(numbers)})."
+        )
     return _to_window(numbers, seq_length, n_features)
 
 
