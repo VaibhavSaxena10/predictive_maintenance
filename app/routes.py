@@ -45,6 +45,18 @@ def read_input(input_option: str | None, model_name: str, cfg: Config) -> np.nda
     raise ValueError("Invalid input option selected.")
 
 
+def validate_model_name(model_name: str | None) -> str:
+    """Raise a readable error unless ``model_name`` is one of the discovered models."""
+    available = current_app.config["MODEL_PATHS"]
+    if not model_name:
+        raise ValueError("No model selected.")
+    if model_name not in available:
+        raise ValueError(
+            f"Unknown model '{model_name}'. Available models: {', '.join(available) or 'none'}."
+        )
+    return model_name
+
+
 def get_model(model_name: str) -> Model:
     """Load a model on first use and cache it on the app."""
     cache = current_app.config["MODELS"]
@@ -62,7 +74,7 @@ def home():
 
     cfg: Config = current_app.config["OPTIMENDIX"]
     try:
-        model_name = request.form.get("model_name")
+        model_name = validate_model_name(request.form.get("model_name"))
         input_option = request.form.get("input_option")
         input_data = read_input(input_option, model_name, cfg)
 
@@ -76,6 +88,9 @@ def home():
         }
         return render_template("result.html", result=result)
 
-    except Exception as e:
-        logger.warning("Prediction failed: %s", e)
+    except ValueError as e:  # bad user input: show the message as-is
+        logger.warning("Prediction rejected: %s", e)
+        return render_template("result.html", error=str(e))
+    except Exception as e:  # unexpected failure (e.g. malformed upload): keep the page usable
+        logger.exception("Prediction failed")
         return render_template("result.html", error=str(e))
