@@ -33,3 +33,13 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["optimendix", "app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+    # Keras warns about input_shape on Bidirectional; kept as-is to match the saved models
+    "ignore:Do not pass an `input_shape`:UserWarning",
+    # third-party deprecation notices
+    "ignore:PyPDF2 is deprecated:DeprecationWarning",
+    "ignore:Conversion of an array with ndim:DeprecationWarning:keras",
+]
