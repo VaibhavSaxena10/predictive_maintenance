@@ -1,78 +1,73 @@
-import os
+"""Model discovery, loading and input parsing for prediction."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import IO
+
 import numpy as np
 import pandas as pd
-from tensorflow.keras.models import load_model
-from tensorflow.keras.layers import (
-    MultiHeadAttention, LayerNormalization, Dense, Dropout,
-    Conv1D, GlobalAveragePooling1D
-)
 from PyPDF2 import PdfReader
+from tensorflow.keras.models import Model, load_model
 
 
-def get_all_models(base_dir):
-    model_paths = {}
-    for root, dirs, files in os.walk(base_dir):
-        for file in files:
-            if file.endswith(".keras"):
-                rel_path = os.path.relpath(os.path.join(root, file), base_dir)
-                parts = rel_path.split(os.sep)
-                if len(parts) >= 2:
-                    dataset, model_name = parts[0], parts[1].replace(".keras", "")
-                    model_paths[f"{dataset}_{model_name}"] = os.path.join(root, file)
-    return model_paths
+def discover_models(model_dir: str | Path) -> dict[str, Path]:
+    """Find ``<model_dir>/<dataset>/<name>.keras`` files, keyed as ``<dataset>_<name>``."""
+    model_dir = Path(model_dir)
+    return {
+        f"{path.parent.name}_{path.stem}": path
+        for path in sorted(model_dir.glob("*/*.keras"))
+    }
 
 
-CUSTOM_OBJECTS = {
-    "MultiHeadAttention": MultiHeadAttention,
-    "LayerNormalization": LayerNormalization,
-    "Conv1D": Conv1D,
-    "GlobalAveragePooling1D": GlobalAveragePooling1D,
-    "Dense": Dense,
-    "Dropout": Dropout,
-}
+def load_inference_model(path: str | Path) -> Model:
+    """Load a saved model for prediction only (no optimizer state)."""
+    return load_model(path, compile=False)
 
 
-def load_inference_model(path):
-    return load_model(path, compile=False, custom_objects=CUSTOM_OBJECTS)
-
-
-def _to_window(values, seq_length, n_features):
-    """Take the first seq_length * n_features values and shape them as one model input."""
+def _to_window(values, seq_length: int, n_features: int) -> np.ndarray:
+    """Take the first ``seq_length * n_features`` values and shape them as one model input."""
     required = seq_length * n_features
     return np.array(values[:required], dtype=np.float32).reshape(1, seq_length, n_features)
 
 
-def random_input(seq_length, n_features):
+def random_input(seq_length: int, n_features: int) -> np.ndarray:
+    """Uniform random input in [0, 1), shaped ``(1, seq_length, n_features)``."""
     return np.random.rand(1, seq_length, n_features).astype(np.float32)
 
 
-def extract_pdf_data(pdf_file, seq_length, n_features):
-    """Extract numeric sensor data from PDF."""
+def parse_pdf_input(pdf_file: IO[bytes], seq_length: int, n_features: int) -> np.ndarray:
+    """Collect every number in the PDF's text and use the first ``seq_length * n_features``."""
     reader = PdfReader(pdf_file)
     text = ""
     for page in reader.pages:
         text += page.extract_text() + "\n"
+
     numbers = []
-    for token in text.replace("\n", " ").split():
+    for token in text.split():
         try:
             numbers.append(float(token))
         except ValueError:
             continue
+
     if len(numbers) < seq_length * n_features:
         raise ValueError("Not enough numeric data found in the PDF (expected 210 values).")
     return _to_window(numbers, seq_length, n_features)
 
 
-def extract_csv_data(csv_file, seq_length, n_features):
-    """Extract numeric sensor data from uploaded CSV file."""
+def parse_csv_input(csv_file: IO[bytes], seq_length: int, n_features: int) -> np.ndarray:
+    """Read model input from a header-less CSV.
+
+    Accepts either a table with at least ``seq_length`` rows and ``n_features``
+    columns (top-left block is used) or any layout with at least
+    ``seq_length * n_features`` values (read row by row).
+    """
     df = pd.read_csv(csv_file, header=None)
 
-    # Case 1: 2D table with >= seq_length rows and >= n_features columns
     if df.shape[0] >= seq_length and df.shape[1] >= n_features:
-        sub = df.iloc[:seq_length, :n_features]
-        return sub.to_numpy(dtype=np.float32).reshape(1, seq_length, n_features)
+        block = df.iloc[:seq_length, :n_features]
+        return block.to_numpy(dtype=np.float32).reshape(1, seq_length, n_features)
 
-    # Case 2: flat vector
     values = df.values.flatten()
     required = seq_length * n_features
     if len(values) < required:

@@ -1,24 +1,36 @@
+"""Keras training callbacks."""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
 import pandas as pd
 from tensorflow.keras.callbacks import Callback
 
+logger = logging.getLogger(__name__)
 
-class LiveAccuracyTrackerCSV(Callback):
-    """Prints live metrics and saves per-epoch metrics to CSV."""
-    def __init__(self, out_file):
+
+class EpochMetricsLogger(Callback):
+    """Log loss/MAE after every epoch and rewrite them to a CSV file."""
+
+    def __init__(self, out_file: str | Path):
         super().__init__()
         self.out_file = out_file
-        self.logs_list = []
+        self.rows: list[dict] = []
 
-    def on_epoch_end(self, epoch, logs=None):
+    def on_epoch_end(self, epoch: int, logs: dict | None = None) -> None:
         logs = logs or {}
-        epoch_log = {
+        row = {
             "epoch": epoch + 1,
-            "loss": logs.get('loss'),
-            "val_loss": logs.get('val_loss'),
-            "mae": logs.get('mae'),
-            "val_mae": logs.get('val_mae')
+            "loss": logs.get("loss"),
+            "val_loss": logs.get("val_loss"),
+            "mae": logs.get("mae"),
+            "val_mae": logs.get("val_mae"),
         }
-        self.logs_list.append(epoch_log)
-        print(f"[Epoch {epoch_log['epoch']:02d}] Loss: {epoch_log['loss']:.4f} | "
-              f"Val Loss: {epoch_log['val_loss']:.4f} | MAE: {epoch_log['mae']:.4f} | Val MAE: {epoch_log['val_mae']:.4f}")
-        pd.DataFrame(self.logs_list).to_csv(self.out_file, index=False)
+        self.rows.append(row)
+        logger.info(
+            "Epoch %02d | loss %.4f | val_loss %.4f | mae %.4f | val_mae %.4f",
+            row["epoch"], row["loss"], row["val_loss"], row["mae"], row["val_mae"],
+        )
+        pd.DataFrame(self.rows).to_csv(self.out_file, index=False)

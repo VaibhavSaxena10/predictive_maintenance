@@ -1,131 +1,46 @@
-import os
+"""Run every saved model on random input and summarise the predictions.
+
+Known limitation (kept as-is on purpose): the random input is shaped
+(1, 10, 21) while the trained models expect (1, 30, 14), so every model
+currently reports a shape error. See "Known limitations" in the README.
+"""
+
+from __future__ import annotations
+
+import logging
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 
 from optimendix.config import load_config
 from optimendix.inference import load_inference_model
-from optimendix.metrics import get_health_status
-# --- FIX: Removed TCN imports ---
+from optimendix.logging_utils import setup_logging
+from optimendix.metrics import health_status
 
-# ---------------------------
-# Configuration
-# ---------------------------
-cfg = load_config()
-MODEL_DIR = cfg.paths.model_dir
-RESULTS_DIR = cfg.paths.results_dir
-os.makedirs(RESULTS_DIR, exist_ok=True)
+logger = logging.getLogger("check_models")
 
-DATASETS = cfg.data.datasets
-# --- FIX: Removed "tcn" ---
 MODEL_TYPES = ["lstm", "gru", "transformer"]
-
 SEQ_LEN = 10
 NUM_FEATURES = 21
 
 
-# ---------------------------
-# Utility: Load models safely
-# ---------------------------
-def safe_load_model(path):
+def check_model(path, cfg) -> dict:
+    """Predict once on random input. Returns RUL and health status, or raises."""
     try:
-        return load_inference_model(path)
+        model = load_inference_model(path)
     except Exception as e:
-        raise RuntimeError(f"Failed to load model: {e}")
+        raise RuntimeError(f"Failed to load model: {e}") from e
+
+    input_data = np.random.rand(1, SEQ_LEN, NUM_FEATURES).astype(np.float32)
+    rul = float(model.predict(input_data).flatten()[0])
+    status = health_status(rul, cfg.app.healthy_above, cfg.app.moderate_above)
+    return {"Predicted_RUL": round(rul, 2), "Health_Status": status}
 
 
-# ---------------------------
-# Run predictions on all models
-# ---------------------------
-summary = []
-
-print("🚀 Testing all models...\n")
-
-for dataset in DATASETS:
-    for model_type in MODEL_TYPES:
-        model_name = f"{dataset}_{model_type}"
-        model_path = os.path.join(MODEL_DIR, dataset, f"{model_type}.keras")
-
-        if not os.path.exists(model_path):
-            summary.append({
-                "Dataset": dataset,
-                "Model": model_type.upper(),
-                "Error": f"Model not found at {model_path}",
-            })
-            continue
-
-        try:
-            # ✅ Load model
-            model = safe_load_model(model_path)
-
-            # ✅ Prepare dummy input for testing
-            input_data = np.random.rand(1, SEQ_LEN, NUM_FEATURES).astype(np.float32)
-
-            # For Transformer models, ensure correct shape
-            if "transformer" in model_type.lower():
-                if input_data.shape[1] < SEQ_LEN:
-                    pad_len = SEQ_LEN - input_data.shape[1]
-                    input_data = np.pad(input_data, ((0, 0), (pad_len, 0), (0, 0)), mode='edge')
-                elif input_data.shape[1] > SEQ_LEN:
-                    input_data = input_data[:, -SEQ_LEN:, :]
-
-            # ✅ Predict RUL
-            prediction = model.predict(input_data)
-            rul_value = float(prediction.flatten()[0])
-
-            # ✅ Machine health status
-            status = get_health_status(rul_value, cfg.app.healthy_above, cfg.app.moderate_above)
-
-            summary.append({
-                "Dataset": dataset,
-                "Model": model_type.upper(),
-                "Predicted_RUL": round(rul_value, 2),
-                "Health_Status": status,
-            })
-            print(f"✅ {model_name} → RUL: {rul_value:.2f}, Status: {status}")
-
-        except Exception as e:
-            print(f"❌ {model_name} → Error: {e}")
-            summary.append({
-                "Dataset": dataset,
-                "Model": model_type.upper(),
-                "Error": str(e),
-            })
-
-# ---------------------------
-# Save summary to CSV
-# ---------------------------
-df = pd.DataFrame(summary)
-csv_path = os.path.join(RESULTS_DIR, "all_models_test_summary.csv")
-df.to_csv(csv_path, index=False)
-
-print("\n📊 Summary of All Model Predictions:\n")
-# Handle case where Predicted_RUL might not exist if all models fail
-if "Predicted_RUL" in df.columns:
-    print(df[["Dataset", "Model", "Predicted_RUL", "Health_Status"]].dropna())
-else:
-    print("No valid predictions were made.")
-
-# ---------------------------
-# Identify best model
-# ---------------------------
-valid_results = df[df["Predicted_RUL"].notna()] if "Predicted_RUL" in df.columns else None
-if valid_results is not None and not valid_results.empty:
-    best_row = valid_results.loc[valid_results["Predicted_RUL"].idxmax()]
-    best_model = f"{best_row['Dataset']} - {best_row['Model']}"
-    best_rul = best_row["Predicted_RUL"]
-    best_status = best_row["Health_Status"]
-    print(f"\n🏆 Best Model: {best_model} | RUL: {best_rul} | Status: {best_status}")
-else:
-    print("\n⚠️ No valid predictions found!")
-
-# ---------------------------
-# Save bar chart
-# ---------------------------
-chart_path = os.path.join(RESULTS_DIR, "model_rul_comparison.png")
-plt.figure(figsize=(10, 6))
-if valid_results is not None and not valid_results.empty:
-    plt.bar(valid_results["Dataset"] + " - " + valid_results["Model"], valid_results["Predicted_RUL"])
+def save_bar_chart(valid: pd.DataFrame, chart_path) -> None:
+    plt.figure(figsize=(10, 6))
+    plt.bar(valid["Dataset"] + " - " + valid["Model"], valid["Predicted_RUL"])
     plt.xticks(rotation=45, ha="right")
     plt.xlabel("Model")
     plt.ylabel("Predicted RUL")
@@ -133,8 +48,57 @@ if valid_results is not None and not valid_results.empty:
     plt.tight_layout()
     plt.savefig(chart_path)
     plt.close()
-    print(f"📈 Saved bar chart to {chart_path}")
-else:
-    print("⚠️ Bar chart not saved as no valid predictions were found.")
 
-print(f"✅ Saved summary to {csv_path}")
+
+def main() -> None:
+    setup_logging()
+    cfg = load_config()
+    results_dir = cfg.paths.results_dir
+    results_dir.mkdir(parents=True, exist_ok=True)
+
+    logger.info("Testing all models...")
+    summary = []
+    for dataset in cfg.data.datasets:
+        for model_type in MODEL_TYPES:
+            row = {"Dataset": dataset, "Model": model_type.upper()}
+            model_path = cfg.paths.model_dir / dataset / f"{model_type}.keras"
+            if not model_path.exists():
+                summary.append({**row, "Error": f"Model not found at {model_path}"})
+                continue
+            try:
+                result = check_model(model_path, cfg)
+                logger.info(
+                    "%s_%s -> RUL: %.2f, Status: %s",
+                    dataset, model_type, result["Predicted_RUL"], result["Health_Status"],
+                )
+                summary.append({**row, **result})
+            except Exception as e:
+                logger.error("%s_%s -> Error: %s", dataset, model_type, e)
+                summary.append({**row, "Error": str(e)})
+
+    df = pd.DataFrame(summary)
+    csv_path = results_dir / "all_models_test_summary.csv"
+    df.to_csv(csv_path, index=False)
+
+    valid = df[df["Predicted_RUL"].notna()] if "Predicted_RUL" in df.columns else df.iloc[0:0]
+    if valid.empty:
+        logger.warning("No valid predictions were made; bar chart not saved.")
+    else:
+        logger.info(
+            "Summary of all model predictions:\n%s",
+            valid[["Dataset", "Model", "Predicted_RUL", "Health_Status"]],
+        )
+        best = valid.loc[valid["Predicted_RUL"].idxmax()]
+        logger.info(
+            "Highest predicted RUL: %s - %s | RUL: %s | Status: %s",
+            best["Dataset"], best["Model"], best["Predicted_RUL"], best["Health_Status"],
+        )
+        chart_path = results_dir / "model_rul_comparison.png"
+        save_bar_chart(valid, chart_path)
+        logger.info("Saved bar chart to %s", chart_path)
+
+    logger.info("Saved summary to %s", csv_path)
+
+
+if __name__ == "__main__":
+    main()
