@@ -3,10 +3,13 @@
 The raw data is not committed to this repository. Download it and place the
 text files in this folder.
 
-1. Download the **Turbofan Engine Degradation Simulation** dataset (C-MAPSS)
-   from the NASA Prognostics Center of Excellence data repository:
+1. Download the **Turbofan Engine Degradation Simulation** dataset (C-MAPSS,
+   entry 6) from the NASA Prognostics Center of Excellence data repository:
    <https://www.nasa.gov/intelligent-systems-division/discovery-and-systems-health/pcoe/pcoe-data-set-repository/>
-   (it is also mirrored on Kaggle as "NASA CMAPSS").
+   (direct link at the time of writing:
+   <https://phm-datasets.s3.amazonaws.com/NASA/6.+Turbofan+Engine+Degradation+Simulation+Data+Set.zip>).
+   It is also mirrored on Kaggle as "NASA CMAPSS". Entry 17 ("Degradation
+   Simulation-2") is a different, newer dataset and is not used here.
 2. Extract the archive and copy these files into `data/`:
 
 ```
