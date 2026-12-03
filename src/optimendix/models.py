@@ -1,3 +1,5 @@
+from collections import namedtuple
+
 import numpy as np
 import tensorflow as tf
 from tensorflow.keras.models import Sequential, Model
@@ -8,41 +10,37 @@ from tensorflow.keras.layers import (Input, Dense, Dropout, LSTM, GRU,
 from tensorflow.keras.optimizers import Adam
 from tensorflow.keras.regularizers import l2
 
+from optimendix.config import ModelConfig
 
-def _compile(model):
-    optimizer = Adam(learning_rate=0.001, clipnorm=1.0)
+
+def _compile(model, cfg):
+    optimizer = Adam(learning_rate=cfg.learning_rate, clipnorm=cfg.clipnorm)
     model.compile(optimizer=optimizer, loss='mse', metrics=['mae'])
     return model
 
 
-def _build_bidirectional_rnn(cell, input_shape, **cell_kwargs):
-    """Two stacked bidirectional recurrent layers (128 -> 64 units) and a linear head."""
-    def rnn(units, return_sequences):
-        return cell(units, return_sequences=return_sequences,
-                    activation='tanh', recurrent_activation='sigmoid',
-                    kernel_regularizer=l2(0.01), recurrent_regularizer=l2(0.01),
-                    **cell_kwargs)
+def _build_bidirectional_rnn(cell, input_shape, cfg, **cell_kwargs):
+    """Stacked bidirectional recurrent layers (cfg.rnn_units) and a linear head."""
+    layers = []
+    for idx, units in enumerate(cfg.rnn_units):
+        is_last = idx == len(cfg.rnn_units) - 1
+        rnn = cell(units, return_sequences=not is_last,
+                   activation='tanh', recurrent_activation='sigmoid',
+                   kernel_regularizer=l2(cfg.l2), recurrent_regularizer=l2(cfg.l2),
+                   **cell_kwargs)
+        bidir = Bidirectional(rnn, input_shape=input_shape) if idx == 0 else Bidirectional(rnn)
+        layers += [bidir, BatchNormalization(), Dropout(cfg.rnn_dropout)]
 
-    model = Sequential([
-        Bidirectional(rnn(128, return_sequences=True), input_shape=input_shape),
-        BatchNormalization(),
-        Dropout(0.3),
-
-        Bidirectional(rnn(64, return_sequences=False)),
-        BatchNormalization(),
-        Dropout(0.3),
-
-        Dense(1, activation='linear')
-    ])
-    return _compile(model)
+    model = Sequential(layers + [Dense(1, activation='linear')])
+    return _compile(model, cfg)
 
 
-def build_lstm(input_shape):
-    return _build_bidirectional_rnn(LSTM, input_shape)
+def build_lstm(input_shape, cfg=ModelConfig()):
+    return _build_bidirectional_rnn(LSTM, input_shape, cfg)
 
 
-def build_gru(input_shape):
-    return _build_bidirectional_rnn(GRU, input_shape, reset_after=True)
+def build_gru(input_shape, cfg=ModelConfig()):
+    return _build_bidirectional_rnn(GRU, input_shape, cfg, reset_after=True)
 
 
 def positional_encoding(seq_len, d_model):
@@ -56,37 +54,43 @@ def positional_encoding(seq_len, d_model):
     return tf.cast(pe[np.newaxis, :], dtype=tf.float32)
 
 
-def _encoder_block(x, d_model, num_heads, ff_dim):
-    attn = MultiHeadAttention(num_heads=num_heads, key_dim=d_model // num_heads,
-                              dropout=0.1)(x, x)
+def _encoder_block(x, cfg):
+    attn = MultiHeadAttention(num_heads=cfg.num_heads, key_dim=cfg.d_model // cfg.num_heads,
+                              dropout=cfg.attention_dropout)(x, x)
     x = LayerNormalization(epsilon=1e-6)(x + attn)
 
-    ff = Dense(ff_dim, activation='relu', kernel_regularizer=l2(0.01))(x)
-    ff = Dropout(0.2)(ff)
-    ff = Dense(d_model, kernel_regularizer=l2(0.01))(ff)
+    ff = Dense(cfg.ff_dim, activation='relu', kernel_regularizer=l2(cfg.l2))(x)
+    ff = Dropout(cfg.ff_dropout)(ff)
+    ff = Dense(cfg.d_model, kernel_regularizer=l2(cfg.l2))(ff)
     return LayerNormalization(epsilon=1e-6)(x + ff)
 
 
-def build_transformer(input_shape, d_model=64, num_heads=4, ff_dim=256):
+def build_transformer(input_shape, cfg=ModelConfig()):
     seq_len, n_features = input_shape
     inputs = Input(shape=input_shape)
 
-    x = Dense(d_model, kernel_regularizer=l2(0.01))(inputs)
-    x = x + positional_encoding(seq_len, d_model)
+    x = Dense(cfg.d_model, kernel_regularizer=l2(cfg.l2))(inputs)
+    x = x + positional_encoding(seq_len, cfg.d_model)
 
-    for _ in range(2):
-        x = _encoder_block(x, d_model, num_heads, ff_dim)
+    for _ in range(cfg.num_encoder_blocks):
+        x = _encoder_block(x, cfg)
 
     x = GlobalAveragePooling1D()(x)
-    x = Dropout(0.3)(x)
+    x = Dropout(cfg.head_dropout)(x)
     outputs = Dense(1, activation='linear')(x)
 
-    return _compile(Model(inputs, outputs))
+    return _compile(Model(inputs, outputs), cfg)
 
 
-# Display name used in results files -> (builder, saved model file name)
+ModelSpec = namedtuple("ModelSpec", ["label", "filename", "builder"])
+
+# Model key -> label used in results files, saved model file name, builder
 MODEL_REGISTRY = {
-    'LSTM': (build_lstm, 'lstm.keras'),
-    'GRU': (build_gru, 'gru.keras'),
-    'TRF': (build_transformer, 'transformer.keras'),
+    'lstm': ModelSpec('LSTM', 'lstm.keras', build_lstm),
+    'gru': ModelSpec('GRU', 'gru.keras', build_gru),
+    'transformer': ModelSpec('TRF', 'transformer.keras', build_transformer),
 }
+
+
+def build_model(key, input_shape, cfg=ModelConfig()):
+    return MODEL_REGISTRY[key].builder(input_shape, cfg)
